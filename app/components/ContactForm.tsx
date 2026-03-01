@@ -3,13 +3,40 @@
 import { useState } from 'react';
 import { motion } from 'framer-motion';
 
+const COUNTRY_CODES = [
+  { code: '+90', country: 'TR', flag: '🇹🇷', minLen: 10, maxLen: 10 },
+  { code: '+1', country: 'US', flag: '🇺🇸', minLen: 10, maxLen: 10 },
+  { code: '+44', country: 'GB', flag: '🇬🇧', minLen: 10, maxLen: 10 },
+  { code: '+49', country: 'DE', flag: '🇩🇪', minLen: 10, maxLen: 11 },
+  { code: '+33', country: 'FR', flag: '🇫🇷', minLen: 9, maxLen: 9 },
+  { code: '+39', country: 'IT', flag: '🇮🇹', minLen: 9, maxLen: 10 },
+  { code: '+34', country: 'ES', flag: '🇪🇸', minLen: 9, maxLen: 9 },
+  { code: '+31', country: 'NL', flag: '🇳🇱', minLen: 9, maxLen: 9 },
+  { code: '+7', country: 'RU', flag: '🇷🇺', minLen: 10, maxLen: 10 },
+  { code: '+971', country: 'AE', flag: '🇦🇪', minLen: 9, maxLen: 9 },
+  { code: '+966', country: 'SA', flag: '🇸🇦', minLen: 9, maxLen: 9 },
+  { code: '+61', country: 'AU', flag: '🇦🇺', minLen: 9, maxLen: 9 },
+  { code: '+81', country: 'JP', flag: '🇯🇵', minLen: 10, maxLen: 10 },
+  { code: '+86', country: 'CN', flag: '🇨🇳', minLen: 11, maxLen: 11 },
+  { code: '+55', country: 'BR', flag: '🇧🇷', minLen: 10, maxLen: 11 },
+  { code: '+30', country: 'GR', flag: '🇬🇷', minLen: 10, maxLen: 10 },
+  { code: '+380', country: 'UA', flag: '🇺🇦', minLen: 9, maxLen: 9 },
+  { code: '+48', country: 'PL', flag: '🇵🇱', minLen: 9, maxLen: 9 },
+  { code: '+46', country: 'SE', flag: '🇸🇪', minLen: 7, maxLen: 13 },
+  { code: '+47', country: 'NO', flag: '🇳🇴', minLen: 8, maxLen: 8 },
+];
+
 export default function ContactForm() {
   const [formState, setFormState] = useState({
     name: '',
     email: '',
     message: '',
   });
+  const [phone, setPhone] = useState('');
+  const [countryCode, setCountryCode] = useState('+90');
+  const [phoneError, setPhoneError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitStatus, setSubmitStatus] = useState<'success' | 'error' | null>(null);
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
     setFormState({
@@ -18,10 +45,71 @@ export default function ContactForm() {
     });
   };
 
+  const handlePhoneChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const digits = e.target.value.replace(/\D/g, '');
+    setPhone(digits);
+    if (phoneError) setPhoneError('');
+  };
+
+  const validatePhone = (): boolean => {
+    if (!phone) {
+      setPhoneError('Telefon numarası gereklidir.');
+      return false;
+    }
+    const selected = COUNTRY_CODES.find(c => c.code === countryCode);
+    if (selected) {
+      if (phone.length < selected.minLen) {
+        setPhoneError(`Telefon numarası en az ${selected.minLen} haneli olmalıdır.`);
+        return false;
+      }
+      if (phone.length > selected.maxLen) {
+        setPhoneError(`Telefon numarası en fazla ${selected.maxLen} haneli olmalıdır.`);
+        return false;
+      }
+    }
+    setPhoneError('');
+    return true;
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!validatePhone()) return;
+
     setIsSubmitting(true);
-    // Form will be handled by FormSubmit
+    setSubmitStatus(null);
+
+    const fullPhone = `${countryCode} ${phone}`;
+
+    try {
+      const response = await fetch('https://formsubmit.co/ajax/info@lgmarinepro.com', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json',
+        },
+        body: JSON.stringify({
+          name: formState.name,
+          email: formState.email,
+          phone: fullPhone,
+          message: formState.message,
+          _subject: 'Yeni JetCar Sorgusu',
+          _template: 'table',
+        }),
+      });
+
+      if (response.ok) {
+        setSubmitStatus('success');
+        setFormState({ name: '', email: '', message: '' });
+        setPhone('');
+        setCountryCode('+90');
+      } else {
+        setSubmitStatus('error');
+      }
+    } catch {
+      setSubmitStatus('error');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
 
@@ -80,15 +168,9 @@ export default function ContactForm() {
             className="h-full"
           >
             <form
-              action="https://formsubmit.co/info@lgmarinepro.com"
-              method="POST"
               onSubmit={handleSubmit}
               className="bg-white/80 backdrop-blur-sm p-8 rounded-2xl h-full flex flex-col shadow-lg border border-ocean-blue/10"
             >
-              {/* Hidden FormSubmit fields */}
-              <input type="hidden" name="_subject" value="Yeni JetCar Sorgusu" />
-              <input type="hidden" name="_captcha" value="false" />
-              <input type="hidden" name="_template" value="table" />
 
               <div className="space-y-6 flex-1 flex flex-col">
                 {/* Name Field */}
@@ -132,14 +214,43 @@ export default function ContactForm() {
                   <label htmlFor="phone" className="block text-sm font-medium text-gray-700 mb-2">
                     Telefon
                   </label>
-                  <motion.input
-                    whileFocus={{ scale: 1.01 }}
-                    type="tel"
-                    id="phone"
-                    name="phone"
-                    className="w-full px-4 py-3 bg-summer-cream/50 border border-ocean-blue/20 rounded-lg text-gray-800 placeholder-gray-400 focus:outline-none focus:border-summer-orange/50 transition-colors"
-                    placeholder="+90 (5XX) XXX XX XX"
-                  />
+                  <div className="flex gap-2">
+                    <select
+                      value={countryCode}
+                      onChange={(e) => { setCountryCode(e.target.value); if (phoneError) setPhoneError(''); }}
+                      className="w-[120px] flex-shrink-0 px-2 py-3 bg-summer-cream/50 border border-ocean-blue/20 rounded-lg text-gray-800 focus:outline-none focus:border-summer-orange/50 transition-colors text-sm appearance-none cursor-pointer"
+                      style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`, backgroundRepeat: 'no-repeat', backgroundPosition: 'right 8px center' }}
+                    >
+                      {COUNTRY_CODES.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.flag} {c.code} ({c.country})
+                        </option>
+                      ))}
+                    </select>
+                    <motion.input
+                      whileFocus={{ scale: 1.01 }}
+                      type="tel"
+                      id="phone"
+                      name="phone"
+                      value={phone}
+                      onChange={handlePhoneChange}
+                      className={`flex-1 px-4 py-3 bg-summer-cream/50 border rounded-lg text-gray-800 placeholder-gray-400 focus:outline-none transition-colors ${phoneError ? 'border-red-400 focus:border-red-500' : 'border-ocean-blue/20 focus:border-summer-orange/50'
+                        }`}
+                      placeholder="5XX XXX XX XX"
+                    />
+                  </div>
+                  {phoneError && (
+                    <motion.p
+                      initial={{ opacity: 0, y: -5 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      className="mt-1.5 text-red-500 text-xs flex items-center gap-1"
+                    >
+                      <svg className="w-3.5 h-3.5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-2.5L13.732 4c-.77-.833-1.964-.833-2.732 0L3.34 16.5c-.77.833.192 2.5 1.732 2.5z" />
+                      </svg>
+                      <span>{phoneError}</span>
+                    </motion.p>
+                  )}
                 </div>
 
                 {/* Message Field */}
@@ -173,6 +284,26 @@ export default function ContactForm() {
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M14 5l7 7m0 0l-7 7m7-7H3" />
                   </svg>
                 </motion.button>
+
+                {/* Status Messages */}
+                {submitStatus === 'success' && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="p-4 bg-green-50 border border-green-200 rounded-lg text-green-700 text-sm text-center"
+                  >
+                    ✅ Mesajınız başarıyla gönderildi! En kısa sürede size dönüş yapacağız.
+                  </motion.div>
+                )}
+                {submitStatus === 'error' && (
+                  <motion.div
+                    initial={{ opacity: 0, y: 10 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    className="p-4 bg-red-50 border border-red-200 rounded-lg text-red-700 text-sm text-center"
+                  >
+                    ❌ Mesaj gönderilemedi. Lütfen tekrar deneyin veya doğrudan e-posta ile iletişime geçin.
+                  </motion.div>
+                )}
               </div>
             </form>
           </motion.div>
